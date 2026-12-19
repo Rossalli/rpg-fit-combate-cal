@@ -122,9 +122,14 @@ input[type=number]{-moz-appearance:textfield}
   <div class="step">3 · Esquiva</div>
   <h2 id="h-dodge">Esquivou de um golpe?</h2>
   <label class="chk" for="dodge"><input type="checkbox" id="dodge"> <span>Fiz atividade válida para esquivar</span></label>
-  <label class="f" for="dodgeMin" id="dodgeWrap" hidden>Minutos de atividade
-    <input type="number" id="dodgeMin" inputmode="numeric" min="0" max="999" value="5">
-  </label>
+  <div class="row2" id="dodgeWrap" hidden>
+    <label class="f" for="dodgeEx">Qual exercício?
+      <input type="text" id="dodgeEx" list="exlist" maxlength="40" placeholder="Ex.: Corrida, Polichinelo" autocomplete="off">
+    </label>
+    <label class="f" for="dodgeMin">Minutos de atividade
+      <input type="number" id="dodgeMin" inputmode="numeric" min="0" max="999" value="5">
+    </label>
+  </div>
   <p class="hint" id="dodgeHint">Quando houver oportunidade de esquiva, ela exige pelo menos 5 minutos de atividade válida e comprovação. Ataques em área não podem ser esquivados nem bloqueados.</p>
 </section>
 
@@ -189,7 +194,7 @@ const PARTS=[{id:'cabeca',name:'Cabeça'},{id:'tronco',name:'Tronco'},{id:'front
 const PROOFS={relato:'Relato',welltrainer:'Registro no WellTrainer',ambos:'Relato e WellTrainer'};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const defaults=()=>({name:'',proof:'relato',dodge:false,dodgeMin:5,next:3,example:true,attacks:[
+const defaults=()=>({name:'',proof:'relato',dodge:false,dodgeMin:5,dodgeEx:'',next:3,example:true,attacks:[
   {id:1,ex:'Agachamento',mode:'reps',sets:3,amt:15,part:'traseiras'},
   {id:2,ex:'Prancha',mode:'iso',sets:2,amt:45,part:'tronco'}]});
 let state=defaults();
@@ -264,7 +269,7 @@ function updateResults(){
   }).join('');
   const h=$('dodgeHint');$('dodgeWrap').hidden=!state.dodge;
   if(state.dodge&&!dodgeOk()){h.className='hint warn';h.textContent='Faltam minutos: a esquiva exige pelo menos 5 minutos de atividade válida.';}
-  else if(state.dodge){h.className='hint ok';h.textContent='Esquiva válida. Lembre de enviar a comprovação. Ataques em área não podem ser esquivados nem bloqueados.';}
+  else if(state.dodge){h.className='hint ok';h.textContent=(state.dodgeEx||'').trim()?'Esquiva válida. Lembre de enviar a comprovação. Ataques em área não podem ser esquivados nem bloqueados.':'Esquiva válida. Informe qual exercício você fez e lembre de enviar a comprovação.';}
   else{h.className='hint';h.textContent='Quando houver oportunidade de esquiva, ela exige pelo menos 5 minutos de atividade válida e comprovação. Ataques em área não podem ser esquivados nem bloqueados.';}
 }
 
@@ -280,7 +285,7 @@ function buildText(){
   });
   if(!any)L.push('• (nenhum ataque registrado)');
   L.push('',`📜 *Comprovação:* ${PROOFS[state.proof]}`);
-  if(dodgeOk())L.push(`🛡️ *Esquiva:* sim (${num(state.dodgeMin)} min de atividade)`);
+  if(dodgeOk()){const de=(state.dodgeEx||'').trim();L.push(`🛡️ *Esquiva:* ${de?de+' – ':''}${num(state.dodgeMin)} min de atividade`)}
   return L.join('\n');
 }
 
@@ -343,7 +348,17 @@ async function drawCard(){
   const badge=(x,label,col)=>{ctx.font='700 21px "Alegreya Sans",sans-serif';let w=0;for(const ch of label)w+=ctx.measureText(ch).width+3;w+=34;
     ctx.strokeStyle=col;ctx.lineWidth=2;rr(ctx,x,1228,w,42,21);ctx.stroke();ctx.fillStyle=col;spaced(ctx,label,x+17,1257,3,'left');return w};
   const pw=badge(64,'COMPROVAÇÃO: '+PROOFS[state.proof].toUpperCase().replace('REGISTRO NO ','').replace(' E ',' + '),'#a8c6e6');
-  badge(64+pw+12,dodgeOk()?'ESQUIVA CONFIRMADA':'SEM ESQUIVA',dodgeOk()?'#8fd3b0':'#6f84a8');
+  let dl=dodgeOk()?'ESQUIVA CONFIRMADA':'SEM ESQUIVA';
+  if(dodgeOk()){
+    let de=(state.dodgeEx||'').trim().toUpperCase();
+    if(de){
+      const mk=x=>`ESQUIVA: ${x} · ${num(state.dodgeMin)} MIN`,avail=1016-(64+pw+12);
+      const wd=s=>{ctx.font='700 21px "Alegreya Sans",sans-serif';let w=34;for(const ch of s)w+=ctx.measureText(ch).width+3;return w};
+      dl=mk(de);
+      while(wd(dl)>avail&&de.length>3){de=de.slice(0,-2).trimEnd();dl=mk(de+'…')}
+    }
+  }
+  badge(64+pw+12,dl,dodgeOk()?'#8fd3b0':'#6f84a8');
   const now=new Date(),dd=String(now.getDate()).padStart(2,'0'),mm=String(now.getMonth()+1).padStart(2,'0');
   const day=(now.getMonth()===11&&now.getDate()>=18&&now.getDate()<=22)?`DIA ${now.getDate()-17} DE 5  ·  `:'';
   ctx.fillStyle='#a8c6e6';ctx.font='700 24px "Alegreya Sans",sans-serif';spaced(ctx,`${day}${dd}/${mm}`,1016,936,5,'right');
@@ -392,6 +407,7 @@ $('name').addEventListener('input',e=>{state.name=e.target.value;refresh()});
 $('proof').addEventListener('change',e=>{state.proof=e.target.value;refresh()});
 $('dodge').addEventListener('change',e=>{state.dodge=e.target.checked;refresh()});
 $('dodgeMin').addEventListener('input',e=>{state.dodgeMin=e.target.value;refresh()});
+$('dodgeEx').addEventListener('input',e=>{state.dodgeEx=e.target.value;refresh()});
 $('toCard').addEventListener('click',()=>$('share').scrollIntoView({behavior:'smooth'}));
 
 const say=m=>{$('status').textContent=m};
@@ -416,7 +432,7 @@ function start(d){
   if(d&&Array.isArray(d.attacks))state=Object.assign(defaults(),d);
   else{try{const s=JSON.parse(localStorage.getItem('uborosso-v1')||'null');if(s&&Array.isArray(s.attacks))state=Object.assign(defaults(),s)}catch(e){}}
   state.next=Math.max(state.next||1,...state.attacks.map(a=>a.id+1),1);
-  $('name').value=state.name;$('proof').value=state.proof;$('dodge').checked=state.dodge;$('dodgeMin').value=state.dodgeMin;
+  $('name').value=state.name;$('proof').value=state.proof;$('dodge').checked=state.dodge;$('dodgeMin').value=state.dodgeMin;$('dodgeEx').value=state.dodgeEx||'';
   renderList();refresh();
 }
 $('hero').src=IMG;
