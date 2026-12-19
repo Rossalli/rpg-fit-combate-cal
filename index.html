@@ -164,9 +164,12 @@ textarea{width:100%;min-height:260px;background:var(--deep);border:1px solid var
   <div class="step">5 · Postar</div>
   <h2 id="h-share">Cartão do ataque</h2>
   <div class="card-wrap"><img id="cardimg" alt="Cartão de dano do aventureiro contra o Uborosso" width="1080" height="1350"></div>
+  <button class="btn primary" id="shareBtn2" style="width:100%">Compartilhar imagem e texto</button>
+  <p class="hint">Abre o menu de compartilhamento com a imagem e deixa o texto copiado. No WhatsApp, escolha o grupo e cole o texto na legenda.</p>
   <div class="actions">
-    <button class="btn primary" id="dl">Baixar imagem</button>
+    <button class="btn" id="dl">Baixar imagem</button>
     <button class="btn" id="copy">Copiar texto</button>
+    <a class="btn" id="wa" href="https://wa.me/" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">WhatsApp só com texto</a>
   </div>
   <p id="status" role="status"></p>
   <p class="hint" id="longpress" hidden>Para salvar, toque e segure a imagem.</p>
@@ -177,15 +180,17 @@ textarea{width:100%;min-height:260px;background:var(--deep);border:1px solid var
 </main>
 
 <style>
+#toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:6;max-width:608px;margin:0 auto;background:var(--frost);color:#0a1428;font-weight:700;border-radius:12px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(10,17,32,.94);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
 .dock-in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
 .dock .t{flex:1;display:flex;align-items:baseline;gap:8px}
 .dock .t b{font:400 34px/1 var(--display);color:var(--ember);font-variant-numeric:tabular-nums}
 .dock .t span{font-size:14px;color:var(--frost);letter-spacing:.1em;text-transform:uppercase;font-weight:700}
 </style>
+<div id="toast" role="status" hidden></div>
 <div class="dock"><div class="dock-in">
   <div class="t"><b id="dockTotal">0</b><span>de dano</span></div>
-  <button class="btn primary" id="toCard">Ver cartão</button>
+  <button class="btn primary" id="shareBtn" style="display:flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>Compartilhar</button>
 </div></div>
 
 <script>
@@ -303,7 +308,7 @@ function spaced(ctx,txt,x,y,sp,align){
 }
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-let tok=0,timer=0;
+let tok=0,timer=0,lastBlob=null;
 function scheduleCard(){clearTimeout(timer);timer=setTimeout(drawCard,140)}
 async function drawCard(){
   const my=++tok;await assets;if(my!==tok)return;
@@ -372,6 +377,7 @@ async function drawCard(){
   }
   ctx.fillText(line||'Sem ataques registrados',64,1308);
   $('cardimg').src=cv.toDataURL('image/jpeg',.92);
+  cv.toBlob(b=>{if(my===tok)lastBlob=b},'image/png');
 }
 
 /* eventos */
@@ -380,7 +386,7 @@ function save(){
   try{localStorage.setItem('uborosso-v1',JSON.stringify(state))}catch(e){}
   try{hot&&hot.snapshot&&hot.snapshot(()=>state)}catch(e){}
 }
-function refresh(){updateRows();updateResults();$('txt').value=buildText();scheduleCard();save()}
+function refresh(){updateRows();updateResults();const tx=buildText();$('txt').value=tx;$('wa').href='https://wa.me/?text='+encodeURIComponent(tx);lastBlob=null;scheduleCard();save()}
 function find(el){const r=el.closest('.atk');return r&&state.attacks.find(a=>a.id==r.dataset.id)}
 $('list').addEventListener('input',e=>{
   const a=find(e.target);if(!a)return;state.example=false;$('exTag').hidden=true;
@@ -408,25 +414,45 @@ $('proof').addEventListener('change',e=>{state.proof=e.target.value;refresh()});
 $('dodge').addEventListener('change',e=>{state.dodge=e.target.checked;refresh()});
 $('dodgeMin').addEventListener('input',e=>{state.dodgeMin=e.target.value;refresh()});
 $('dodgeEx').addEventListener('input',e=>{state.dodgeEx=e.target.value;refresh()});
-$('toCard').addEventListener('click',()=>$('share').scrollIntoView({behavior:'smooth'}));
 
-const say=m=>{$('status').textContent=m};
+let toastTimer=0;
+const say=m=>{$('status').textContent=m;const T=$('toast');T.textContent=m;T.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{T.hidden=true},6000)};
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);return true}catch(e){}
+  try{const ta=$('txt');ta.removeAttribute('readonly');ta.focus();ta.select();const ok=document.execCommand('copy');ta.setAttribute('readonly','');ta.blur();return ok}
+  catch(e){return false}
+}
 $('copy').addEventListener('click',async()=>{
-  const text=buildText();
-  try{await navigator.clipboard.writeText(text);say('Texto copiado. Cole no grupo.');return}catch(e){}
-  try{const ta=$('txt');ta.removeAttribute('readonly');ta.focus();ta.select();const ok=document.execCommand('copy');ta.setAttribute('readonly','');ta.blur();say(ok?'Texto copiado. Cole no grupo.':'Não consegui copiar. Toque e segure no texto abaixo.')}
-  catch(e){say('Não consegui copiar. Toque e segure no texto abaixo.')}
+  say((await copyText(buildText()))?'Texto copiado. Cole no grupo.':'Não consegui copiar. Toque e segure no texto abaixo.');
 });
+const fileSlug=()=>advName().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'aventureiro';
+async function getBlob(){
+  if(lastBlob)return lastBlob;
+  await drawCard();
+  return new Promise(r=>cv.toBlob(r,'image/png'));
+}
 let dls=null;
 $('dl').addEventListener('click',async()=>{
   if(!dls){say('Download indisponível aqui. Toque e segure a imagem para salvar.');return}
-  await drawCard();
-  const slug=advName().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'aventureiro';
-  cv.toBlob(async blob=>{
-    try{await dls.save({filename:`uborosso-${slug}.png`,data:blob});say('Imagem salva.')}
-    catch(e){say(e&&e.code==='declined'?'Download cancelado.':'Não deu para salvar. Toque e segure a imagem.')}
-  },'image/png');
+  const blob=await getBlob();
+  try{await dls.save({filename:`uborosso-${fileSlug()}.png`,data:blob});say('Imagem salva.')}
+  catch(e){say(e&&e.code==='declined'?'Download cancelado.':'Não deu para salvar. Toque e segure a imagem.')}
 });
+async function share(){
+  const text=buildText(),blob=await getBlob(),name=`uborosso-${fileSlug()}.png`;
+  try{
+    const file=new File([blob],name,{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});say('Compartilhado.');return}
+  }catch(e){if(e&&e.name==='AbortError')return}
+  const copied=await copyText(text);
+  if(dls){
+    try{await dls.save({filename:name,data:blob});say(copied?'Escolha o WhatsApp e cole o texto na legenda (já está copiado).':'Imagem pronta. Toque em Copiar texto e cole na legenda.');return}
+    catch(e){say(e&&e.code==='declined'?(copied?'Texto copiado. A imagem não foi compartilhada.':'Compartilhamento cancelado.'):(copied?'Texto copiado. Para a imagem, toque e segure o cartão.':'Não deu para compartilhar. Toque e segure o cartão.'));return}
+  }
+  say(copied?'Texto copiado. Para a imagem, toque e segure o cartão.':'Toque e segure o cartão para salvar a imagem.');
+}
+$('shareBtn').addEventListener('click',share);
+$('shareBtn2').addEventListener('click',share);
 
 function start(d){
   if(d&&Array.isArray(d.attacks))state=Object.assign(defaults(),d);
